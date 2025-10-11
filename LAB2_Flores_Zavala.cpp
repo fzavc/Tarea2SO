@@ -457,10 +457,6 @@ int main(int argc, char **argv)
         int comida = compartido->unidades_recolectadas[ALIMENTOS];
         int refugio = compartido->unidades_recolectadas[REFUGIO];
         int seniales = compartido->unidades_recolectadas[SENIALES];
-        int porcentajes[CANTIDAD_EQUIPOS];
-
-        for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
-            porcentajes[i] = compartido->porcentaje_exito[i];
 
         // --------------------------------------------------------------------
         // MOSTRAR REPORTES Y RESULTADOS

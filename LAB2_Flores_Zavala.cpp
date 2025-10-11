@@ -404,14 +404,10 @@ int main(int argc, char **argv)
         cout << "\n=== DÍA " << dia << " DE SUPERVIVENCIA ===\n";
         cout << "Iniciando equipos de recolección...\n";
 
-        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] "
-             << frases_agua_fase1[idx_agua_1] << "\n";
-        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] "
-             << frases_alimentos_fase1[idx_alimentos_1] << "\n";
-        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] "
-             << frases_refugio_fase1[idx_refugio_1] << "\n";
-        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] "
-             << frases_seniales_fase1[idx_seniales_1] << "\n";
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase1[idx_agua_1] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase1[idx_alimentos_1] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase1[idx_refugio_1] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase1[idx_seniales_1] << "\n";
 
         // Señalar inicio de trabajo a todos los equipos
         for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
@@ -422,28 +418,20 @@ int main(int argc, char **argv)
         // --------------------------------------------------------------------
 
         cout << "\n";
-        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] "
-             << frases_agua_fase2[idx_agua_2] << "\n";
-        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] "
-             << frases_refugio_fase2[idx_refugio_2] << "\n";
-        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] "
-             << frases_alimentos_fase2[idx_alimentos_2] << "\n";
-        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] "
-             << frases_seniales_fase2[idx_seniales_2] << "\n";
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase2[idx_agua_2] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase2[idx_refugio_2] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase2[idx_alimentos_2] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase2[idx_seniales_2] << "\n";
 
         // --------------------------------------------------------------------
         // FASE 3: FINALIZACIÓN
         // --------------------------------------------------------------------
 
         cout << "\n";
-        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] "
-             << frases_agua_fase3[idx_agua_3] << "\n";
-        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] "
-             << frases_alimentos_fase3[idx_alimentos_3] << "\n";
-        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] "
-             << frases_refugio_fase3[idx_refugio_3] << "\n";
-        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] "
-             << frases_seniales_fase3[idx_seniales_3] << "\n";
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase3[idx_agua_3] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase3[idx_alimentos_3] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase3[idx_refugio_3] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase3[idx_seniales_3] << "\n";
 
         // --------------------------------------------------------------------
         // ESPERAR REPORTES Y LEER RESULTADOS
@@ -472,8 +460,7 @@ int main(int argc, char **argv)
 
         auto mostrar = [](string nombre, int obtenido, int necesario)
         {
-            cout << "- " << nombre << ": " << obtenido << "/" << necesario
-                 << (obtenido >= necesario ? " (SUFICIENTE)\n" : " (INSUFICIENTE)\n");
+            cout << "- " << nombre << ": " << obtenido << "/" << necesario << (obtenido >= necesario ? " (SUFICIENTE)\n" : " (INSUFICIENTE)\n");
         };
 
         mostrar("Agua recolectada", agua, MINIMO_REQUERIDO[AGUA]);
@@ -550,8 +537,7 @@ int main(int argc, char **argv)
         if (seniales >= MINIMO_REQUERIDO[SENIALES])
         {
             dias_consecutivos_seniales++;
-            cout << "Días consecutivos con señales suficientes: "
-                 << dias_consecutivos_seniales << "\n";
+            cout << "Días consecutivos con señales suficientes: " << dias_consecutivos_seniales << "\n";
         }
         else
         {

@@ -21,7 +21,7 @@ using namespace std;
 // CONSTANTES Y CONFIGURACIÓN
 // ============================================================================
 
-#define cant_equipos 4
+#define CANTIDAD_EQUIPOS 4
 #define NUM_FRASES 3
 
 enum EquipoIndice
@@ -32,8 +32,8 @@ enum EquipoIndice
     SENIALES = 3
 };
 
-const int MINIMO_REQUERIDO[cant_equipos] = {8, 12, 4, 2};
-const int PENALIZACION_POR_FALTA[cant_equipos] = {5, 3, 2, 5};
+const int MINIMO_REQUERIDO[CANTIDAD_EQUIPOS] = {8, 12, 4, 2};
+const int PENALIZACION_POR_FALTA[CANTIDAD_EQUIPOS] = {5, 3, 2, 5};
 
 // ============================================================================
 // ESTRUCTURA DE MEMORIA COMPARTIDA
@@ -41,16 +41,16 @@ const int PENALIZACION_POR_FALTA[cant_equipos] = {5, 3, 2, 5};
 
 struct Compartido
 {
-    sem_t sem_inicio[cant_equipos];
-    sem_t sem_reporte[cant_equipos];
+    sem_t sem_inicio[CANTIDAD_EQUIPOS];
+    sem_t sem_reporte[CANTIDAD_EQUIPOS];
 
     int dia_actual;
     int dias_maximos;
     bool terminar;
 
-    pid_t pid_equipo[cant_equipos];
-    int unidades_recolectadas[cant_equipos];
-    int porcentaje_exito[cant_equipos];
+    pid_t pid_equipo[CANTIDAD_EQUIPOS];
+    int unidades_recolectadas[CANTIDAD_EQUIPOS];
+    int porcentaje_exito[CANTIDAD_EQUIPOS];
 };
 
 // ============================================================================
@@ -58,7 +58,7 @@ struct Compartido
 // ============================================================================
 
 static Compartido *compartido = nullptr;
-static pid_t pids_hijos[cant_equipos];
+static pid_t pids_hijos[CANTIDAD_EQUIPOS];
 
 // ============================================================================
 // FRASES PARA STORYTELLING
@@ -134,7 +134,22 @@ const char *frases_seniales_fase3[] = {
 
 /**
  * Ciclo de trabajo de cada equipo (proceso hijo)
- * Cada equipo ejecuta esta función en un bucle hasta recibir señal de terminación
+ *
+ * Descripción:
+ * Esta función es ejecutada por cada proceso hijo (equipo). Implementa un bucle
+ * infinito donde el proceso espera señales del coordinador, simula la recolección
+ * de recursos con probabilidades de éxito variadas (30% éxito total, 50% parcial,
+ * 20% fracaso), escribe los resultados en memoria compartida, y notifica al
+ * coordinador. El ciclo termina cuando recibe la señal de terminación.
+ *
+ * Parámetros:
+ * @param indice - Índice del equipo (0=AGUA, 1=ALIMENTOS, 2=REFUGIO, 3=SEÑALES)
+ *                 que determina qué recursos recolectar y qué semáforos usar.
+ *
+ * Retorno:
+ * @return void - No retorna porque termina con _exit(0). Se usa _exit() en lugar
+ *                de return para terminar el proceso hijo sin ejecutar destructores
+ *                globales que podrían interferir con el proceso padre.
  */
 void ciclo_equipo(int indice)
 {
@@ -194,10 +209,24 @@ void ciclo_equipo(int indice)
 
 /**
  * Crear los 4 procesos hijos (equipos de trabajo)
+ *
+ * Descripción:
+ * Utiliza fork() para crear 4 procesos hijos independientes. Cada proceso hijo
+ * ejecutará la función ciclo_equipo() con su índice correspondiente. El proceso
+ * padre almacena los PIDs de los hijos en arrays globales y en memoria compartida
+ * para control y seguimiento. Si fork() falla, el programa termina con error.
+ *
+ * Parámetros:
+ * Ninguno - Usa variables globales: compartido, pids_hijos, y CANTIDAD_EQUIPOS
+ *
+ * Retorno:
+ * @return void - No retorna valor porque su propósito es crear los procesos.
+ *                Los efectos se ven en los procesos creados y los arrays de PIDs
+ *                modificados. En caso de error, termina el programa con exit(1).
  */
 void crear_equipos()
 {
-    for (int i = 0; i < cant_equipos; ++i)
+    for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
     {
         pid_t pid = fork();
 
@@ -222,17 +251,32 @@ void crear_equipos()
 
 /**
  * Terminar todos los procesos hijos de forma ordenada
+ *
+ * Descripción:
+ * Implementa un shutdown graceful (terminación ordenada) de todos los procesos hijos.
+ * Primero activa la bandera de terminación en memoria compartida, luego despierta
+ * a todos los hijos con sem_post() para que vean la bandera y terminen sus ciclos,
+ * finalmente espera a que cada hijo termine con waitpid() para evitar procesos
+ * zombies y asegurar limpieza completa.
+ *
+ * Parámetros:
+ * Ninguno - Usa variables globales: compartido y pids_hijos
+ *
+ * Retorno:
+ * @return void - No retorna valor porque su propósito es coordinar la terminación.
+ *                La función garantiza que todos los hijos terminen antes de retornar,
+ *                previniendo procesos zombies y condiciones de carrera.
  */
 void terminar_equipos()
 {
     compartido->terminar = true;
 
     // Despertar a todos los equipos para que vean la señal de terminación
-    for (int i = 0; i < cant_equipos; ++i)
+    for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
         sem_post(&compartido->sem_inicio[i]);
 
     // Esperar a que todos terminen
-    for (int i = 0; i < cant_equipos; ++i)
+    for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
         waitpid(pids_hijos[i], nullptr, 0);
 }
 
@@ -240,12 +284,39 @@ void terminar_equipos()
 // FUNCIÓN PRINCIPAL
 // ============================================================================
 
+/**
+ * Función principal del programa - Coordinador de la simulación
+ *
+ * Descripción:
+ * Punto de entrada del programa que actúa como proceso coordinador. Implementa
+ * el ciclo completo de simulación de supervivencia:
+ * 1. Valida argumentos y obtiene días a simular (10-30)
+ * 2. Crea memoria compartida con mmap() para IPC entre procesos
+ * 3. Inicializa semáforos POSIX para sincronización
+ * 4. Crea 4 procesos hijos (equipos de trabajo)
+ * 5. Ejecuta bucle principal coordinando:
+ *    - Storytelling con frases aleatorias
+ *    - Sincronización de equipos con semáforos
+ *    - Cálculo de moral basado en recursos faltantes
+ *    - Verificación de condiciones de victoria/derrota
+ * 6. Termina procesos hijos ordenadamente
+ * 7. Libera recursos (semáforos y memoria compartida)
+ *
+ * Parámetros:
+ * @param argc - Número de argumentos de línea de comandos (debe ser >= 2)
+ * @param argv - Array de argumentos. argv[1] debe ser el número de días (10-30)
+ *
+ * Retorno:
+ * @return int - Código de salida del programa:
+ *               0 = Ejecución exitosa (rescate, límite de días, o moral agotada)
+ *               1 = Error (falta argumento, fallo mmap, etc.)
+ *               El código de retorno permite verificar si hubo errores de ejecución,
+ *               independientemente del resultado de la simulación.
+ */
 int main(int argc, char **argv)
 {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-
-    // Validar argumentos
     if (argc < 2)
     {
         cout << "Uso: " << argv[0] << " <dias_a_simular> (entre 10 y 30)\n";
@@ -253,17 +324,19 @@ int main(int argc, char **argv)
     }
 
     int dias_maximos = atoi(argv[1]);
-    if (dias_maximos < 10)
-        dias_maximos = 10;
-    if (dias_maximos > 30)
-        dias_maximos = 30;
+    while (dias_maximos < 10 || dias_maximos > 30)
+    {
+        cout << "El número de días debe estar entre 10 y 30.\n";
+        cout << "Por favor, ingrese un número válido: ";
+        cin >> dias_maximos;
+    }
 
     // ========================================================================
     // INICIALIZACIÓN DE MEMORIA COMPARTIDA
     // ========================================================================
 
     compartido = (Compartido *)mmap(
-        nullptr,
+        nullptr, // kernel choose the address where memory will be mapped
         sizeof(Compartido),
         PROT_READ | PROT_WRITE,
         MAP_SHARED | MAP_ANONYMOUS,
@@ -272,7 +345,8 @@ int main(int argc, char **argv)
 
     if (compartido == MAP_FAILED)
     {
-        perror("mmap");
+        perror("Error al crear memoria compartida (mmap)");
+        cerr << "Tamaño solicitado: " << sizeof(Compartido) << " bytes\n";
         return 1;
     }
 
@@ -281,7 +355,7 @@ int main(int argc, char **argv)
     compartido->dias_maximos = dias_maximos;
     compartido->terminar = false;
 
-    for (int i = 0; i < cant_equipos; ++i)
+    for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
     {
         compartido->unidades_recolectadas[i] = 0;
         compartido->porcentaje_exito[i] = 0;
@@ -340,7 +414,7 @@ int main(int argc, char **argv)
              << frases_seniales_fase1[idx_seniales_1] << "\n";
 
         // Señalar inicio de trabajo a todos los equipos
-        for (int i = 0; i < cant_equipos; ++i)
+        for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
             sem_post(&compartido->sem_inicio[i]);
 
         // --------------------------------------------------------------------
@@ -375,7 +449,7 @@ int main(int argc, char **argv)
         // ESPERAR REPORTES Y LEER RESULTADOS
         // --------------------------------------------------------------------
 
-        for (int i = 0; i < cant_equipos; ++i)
+        for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
             sem_wait(&compartido->sem_reporte[i]);
 
         // Leer resultados inmediatamente para evitar race conditions
@@ -383,9 +457,9 @@ int main(int argc, char **argv)
         int comida = compartido->unidades_recolectadas[ALIMENTOS];
         int refugio = compartido->unidades_recolectadas[REFUGIO];
         int seniales = compartido->unidades_recolectadas[SENIALES];
-        int porcentajes[cant_equipos];
+        int porcentajes[CANTIDAD_EQUIPOS];
 
-        for (int i = 0; i < cant_equipos; ++i)
+        for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
             porcentajes[i] = compartido->porcentaje_exito[i];
 
         // --------------------------------------------------------------------
@@ -523,7 +597,7 @@ int main(int argc, char **argv)
         cout << "LÍMITE DE DÍAS ALCANZADO\n";
 
     // Limpiar recursos
-    for (int i = 0; i < cant_equipos; ++i)
+    for (int i = 0; i < CANTIDAD_EQUIPOS; ++i)
     {
         sem_destroy(&compartido->sem_inicio[i]);
         sem_destroy(&compartido->sem_reporte[i]);

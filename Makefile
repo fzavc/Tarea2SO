@@ -1,5 +1,5 @@
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -pthread
+CXXFLAGS = -std=c++17 -Wall -Wextra -pthread -Wno-deprecated-declarations
 TARGET = lab2
 SRC = LAB2_Flores_Zavala.cpp
 

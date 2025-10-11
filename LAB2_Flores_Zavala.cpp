@@ -1,3 +1,9 @@
+/*
+ * LAB2: Sistema de Supervivencia en Isla Remota
+ * Simulación de gestión de recursos con procesos paralelos
+ * Comunicación mediante memoria compartida y semáforos
+ */
+
 #include <iostream>
 #include <cstdlib>
 #include <ctime>
@@ -8,7 +14,15 @@
 #include <sys/types.h>
 #include <sys/mman.h>
 #include <unistd.h>
+
 using namespace std;
+
+// ============================================================================
+// CONSTANTES Y CONFIGURACIÓN
+// ============================================================================
+
+#define cant_equipos 4
+#define NUM_FRASES 3
 
 enum EquipoIndice
 {
@@ -18,7 +32,12 @@ enum EquipoIndice
     SENIALES = 3
 };
 
-const int cant_equipos = 4;
+const int MINIMO_REQUERIDO[cant_equipos] = {8, 12, 4, 2};
+const int PENALIZACION_POR_FALTA[cant_equipos] = {5, 3, 2, 5};
+
+// ============================================================================
+// ESTRUCTURA DE MEMORIA COMPARTIDA
+// ============================================================================
 
 struct Compartido
 {
@@ -34,13 +53,18 @@ struct Compartido
     int porcentaje_exito[cant_equipos];
 };
 
+// ============================================================================
+// VARIABLES GLOBALES
+// ============================================================================
+
 static Compartido *compartido = nullptr;
 static pid_t pids_hijos[cant_equipos];
 
-const int MINIMO_REQUERIDO[cant_equipos] = {8, 12, 4, 2};
-const int PENALIZACION_POR_FALTA[cant_equipos] = {5, 3, 2, 5}; // Por unidad faltante: Agua, Alimentos, Refugio, Señales
+// ============================================================================
+// FRASES PARA STORYTELLING
+// ============================================================================
 
-// Frases para storytelling de cada equipo
+// Equipo Agua
 const char *frases_agua_fase1[] = {
     "Explorando fuentes de agua...",
     "Buscando arroyos cercanos...",
@@ -56,6 +80,7 @@ const char *frases_agua_fase3[] = {
     "Filtrando agua para consumo...",
     "Hirviendo agua para hacerla potable..."};
 
+// Equipo Alimentos
 const char *frases_alimentos_fase1[] = {
     "Explorando territorio para cazar...",
     "Rastreando señales de vida silvestre...",
@@ -71,6 +96,7 @@ const char *frases_alimentos_fase3[] = {
     "Procesando alimentos recolectados...",
     "Limpiando y cocinando la pesca del día..."};
 
+// Equipo Refugio
 const char *frases_refugio_fase1[] = {
     "Buscando materiales de construcción...",
     "Explorando el bosque en busca de recursos...",
@@ -86,6 +112,7 @@ const char *frases_refugio_fase3[] = {
     "Reforzando estructura del campamento...",
     "Mejorando aislamiento del refugio..."};
 
+// Equipo Señales
 const char *frases_seniales_fase1[] = {
     "Recolectando combustible seco...",
     "Buscando leña para las fogatas...",
@@ -101,32 +128,42 @@ const char *frases_seniales_fase3[] = {
     "Generando columnas de humo visibles...",
     "Preparando señales luminosas para la noche..."};
 
-const int NUM_FRASES = 3;
+// ============================================================================
+// FUNCIONES DE PROCESOS HIJOS
+// ============================================================================
 
-// --- Función que ejecuta cada equipo ---
+/**
+ * Ciclo de trabajo de cada equipo (proceso hijo)
+ * Cada equipo ejecuta esta función en un bucle hasta recibir señal de terminación
+ */
 void ciclo_equipo(int indice)
 {
     unsigned semilla = time(nullptr) ^ (getpid() << 16);
 
     while (true)
     {
+        // Esperar señal de inicio del coordinador
         sem_wait(&compartido->sem_inicio[indice]);
+
         if (compartido->terminar)
             break;
 
+        // Calcular producción basada en probabilidades
         int meta = MINIMO_REQUERIDO[indice];
         int produccion = 0;
         int porcentaje = 0;
-
         int aleatorio = rand_r(&semilla) % 100;
+
         if (aleatorio < 30)
         {
+            // Éxito total (30% probabilidad)
             porcentaje = 100;
             produccion = meta;
         }
         else if (aleatorio < 80)
         {
-            int p = 50 + (rand_r(&semilla) % 31); // 50 a 80
+            // Éxito parcial (50% probabilidad)
+            int p = 50 + (rand_r(&semilla) % 31);
             porcentaje = p;
             produccion = ceil(meta * (p / 100.0));
             if (produccion < 1)
@@ -134,26 +171,36 @@ void ciclo_equipo(int indice)
         }
         else
         {
-            int p = rand_r(&semilla) % 30; // 0 a 29
+            // Fracaso (20% probabilidad)
+            int p = rand_r(&semilla) % 30;
             porcentaje = p;
             produccion = floor(meta * (p / 100.0));
         }
 
+        // Escribir resultados en memoria compartida
         compartido->unidades_recolectadas[indice] = produccion;
         compartido->porcentaje_exito[indice] = porcentaje;
 
+        // Señalar que el trabajo está completo
         sem_post(&compartido->sem_reporte[indice]);
     }
 
     _exit(0);
 }
 
-// --- Crear los procesos hijos ---
+// ============================================================================
+// FUNCIONES DE GESTIÓN DE PROCESOS
+// ============================================================================
+
+/**
+ * Crear los 4 procesos hijos (equipos de trabajo)
+ */
 void crear_equipos()
 {
     for (int i = 0; i < cant_equipos; ++i)
     {
         pid_t pid = fork();
+
         if (pid < 0)
         {
             perror("Error al crear proceso hijo");
@@ -161,31 +208,44 @@ void crear_equipos()
         }
         else if (pid == 0)
         {
+            // Proceso hijo: ejecutar ciclo de equipo
             ciclo_equipo(i);
         }
         else
         {
+            // Proceso padre: guardar PID del hijo
             pids_hijos[i] = pid;
             compartido->pid_equipo[i] = pid;
         }
     }
 }
 
-// --- Finalizar los hijos ---
+/**
+ * Terminar todos los procesos hijos de forma ordenada
+ */
 void terminar_equipos()
 {
     compartido->terminar = true;
+
+    // Despertar a todos los equipos para que vean la señal de terminación
     for (int i = 0; i < cant_equipos; ++i)
         sem_post(&compartido->sem_inicio[i]);
+
+    // Esperar a que todos terminen
     for (int i = 0; i < cant_equipos; ++i)
         waitpid(pids_hijos[i], nullptr, 0);
 }
+
+// ============================================================================
+// FUNCIÓN PRINCIPAL
+// ============================================================================
 
 int main(int argc, char **argv)
 {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
 
+    // Validar argumentos
     if (argc < 2)
     {
         cout << "Uso: " << argv[0] << " <dias_a_simular> (entre 10 y 30)\n";
@@ -198,19 +258,29 @@ int main(int argc, char **argv)
     if (dias_maximos > 30)
         dias_maximos = 30;
 
-    // Crear memoria compartida
-    compartido = (Compartido *)mmap(nullptr, sizeof(Compartido),
-                                    PROT_READ | PROT_WRITE,
-                                    MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    // ========================================================================
+    // INICIALIZACIÓN DE MEMORIA COMPARTIDA
+    // ========================================================================
+
+    compartido = (Compartido *)mmap(
+        nullptr,
+        sizeof(Compartido),
+        PROT_READ | PROT_WRITE,
+        MAP_SHARED | MAP_ANONYMOUS,
+        -1,
+        0);
+
     if (compartido == MAP_FAILED)
     {
         perror("mmap");
         return 1;
     }
 
+    // Inicializar estructura compartida
     compartido->dia_actual = 0;
     compartido->dias_maximos = dias_maximos;
     compartido->terminar = false;
+
     for (int i = 0; i < cant_equipos; ++i)
     {
         compartido->unidades_recolectadas[i] = 0;
@@ -220,17 +290,25 @@ int main(int argc, char **argv)
         sem_init(&compartido->sem_reporte[i], 1, 0);
     }
 
+    // ========================================================================
+    // CREAR EQUIPOS Y VARIABLES DE SIMULACIÓN
+    // ========================================================================
+
     crear_equipos();
 
     int moral = 100;
     int dias_consecutivos_seniales = 0;
     bool rescate = false;
 
+    // ========================================================================
+    // BUCLE PRINCIPAL DE SIMULACIÓN
+    // ========================================================================
+
     for (int dia = 1; dia <= dias_maximos && moral > 0 && !rescate; ++dia)
     {
         compartido->dia_actual = dia;
 
-        // Generar índices aleatorios para las frases (usando el día como semilla)
+        // Generar índices aleatorios para frases de storytelling
         srand(time(nullptr) + dia);
         int idx_agua_1 = rand() % NUM_FRASES;
         int idx_agua_2 = rand() % NUM_FRASES;
@@ -245,46 +323,74 @@ int main(int argc, char **argv)
         int idx_seniales_2 = rand() % NUM_FRASES;
         int idx_seniales_3 = rand() % NUM_FRASES;
 
+        // --------------------------------------------------------------------
+        // INICIO DEL DÍA - FASE 1: PREPARACIÓN
+        // --------------------------------------------------------------------
+
         cout << "\n=== DÍA " << dia << " DE SUPERVIVENCIA ===\n";
         cout << "Iniciando equipos de recolección...\n";
 
-        // Fase 1: Acciones iniciales de cada equipo
-        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase1[idx_agua_1] << "\n";
-        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase1[idx_alimentos_1] << "\n";
-        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase1[idx_refugio_1] << "\n";
-        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase1[idx_seniales_1] << "\n";
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] "
+             << frases_agua_fase1[idx_agua_1] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] "
+             << frases_alimentos_fase1[idx_alimentos_1] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] "
+             << frases_refugio_fase1[idx_refugio_1] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] "
+             << frases_seniales_fase1[idx_seniales_1] << "\n";
 
-        // Señalar a todos los equipos que comiencen el trabajo del día
+        // Señalar inicio de trabajo a todos los equipos
         for (int i = 0; i < cant_equipos; ++i)
             sem_post(&compartido->sem_inicio[i]);
 
-        // Fase 2: Progreso de trabajo (acciones intermedias)
-        cout << "\n";
-        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase2[idx_agua_2] << "\n";
-        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase2[idx_refugio_2] << "\n";
-        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase2[idx_alimentos_2] << "\n";
-        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase2[idx_seniales_2] << "\n";
+        // --------------------------------------------------------------------
+        // FASE 2: EJECUCIÓN DEL TRABAJO
+        // --------------------------------------------------------------------
 
-        // Fase 3: Finalización de tareas
         cout << "\n";
-        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase3[idx_agua_3] << "\n";
-        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase3[idx_alimentos_3] << "\n";
-        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase3[idx_refugio_3] << "\n";
-        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase3[idx_seniales_3] << "\n";
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] "
+             << frases_agua_fase2[idx_agua_2] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] "
+             << frases_refugio_fase2[idx_refugio_2] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] "
+             << frases_alimentos_fase2[idx_alimentos_2] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] "
+             << frases_seniales_fase2[idx_seniales_2] << "\n";
 
-        // Esperar a que todos los equipos reporten
+        // --------------------------------------------------------------------
+        // FASE 3: FINALIZACIÓN
+        // --------------------------------------------------------------------
+
+        cout << "\n";
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] "
+             << frases_agua_fase3[idx_agua_3] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] "
+             << frases_alimentos_fase3[idx_alimentos_3] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] "
+             << frases_refugio_fase3[idx_refugio_3] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] "
+             << frases_seniales_fase3[idx_seniales_3] << "\n";
+
+        // --------------------------------------------------------------------
+        // ESPERAR REPORTES Y LEER RESULTADOS
+        // --------------------------------------------------------------------
+
         for (int i = 0; i < cant_equipos; ++i)
             sem_wait(&compartido->sem_reporte[i]);
 
-        // Leer INMEDIATAMENTE los resultados del día desde shared memory
-        // (antes de imprimir nada, para evitar race conditions)
+        // Leer resultados inmediatamente para evitar race conditions
         int agua = compartido->unidades_recolectadas[AGUA];
         int comida = compartido->unidades_recolectadas[ALIMENTOS];
         int refugio = compartido->unidades_recolectadas[REFUGIO];
         int seniales = compartido->unidades_recolectadas[SENIALES];
         int porcentajes[cant_equipos];
+
         for (int i = 0; i < cant_equipos; ++i)
             porcentajes[i] = compartido->porcentaje_exito[i];
+
+        // --------------------------------------------------------------------
+        // MOSTRAR REPORTES Y RESULTADOS
+        // --------------------------------------------------------------------
 
         cout << "\nREPORTES FINALES:\n";
         cout << "- Equipo Agua completó ciclo: " << agua << " unidades obtenidas\n";
@@ -293,6 +399,7 @@ int main(int argc, char **argv)
         cout << "- Equipo Señales completó ciclo: " << seniales << " unidades obtenidas\n";
 
         cout << "\nRESULTADOS DEL DÍA:\n";
+
         auto mostrar = [](string nombre, int obtenido, int necesario)
         {
             cout << "- " << nombre << ": " << obtenido << "/" << necesario
@@ -304,7 +411,12 @@ int main(int argc, char **argv)
         mostrar("Materiales de construcción", refugio, MINIMO_REQUERIDO[REFUGIO]);
         mostrar("Señales mantenidas", seniales, MINIMO_REQUERIDO[SENIALES]);
 
+        // --------------------------------------------------------------------
+        // CALCULAR PÉRDIDA DE MORAL
+        // --------------------------------------------------------------------
+
         int perdida_moral = 0;
+
         if (agua < MINIMO_REQUERIDO[AGUA])
             perdida_moral += (MINIMO_REQUERIDO[AGUA] - agua) * PENALIZACION_POR_FALTA[AGUA];
         if (comida < MINIMO_REQUERIDO[ALIMENTOS])
@@ -318,7 +430,10 @@ int main(int argc, char **argv)
         if (moral < 0)
             moral = 0;
 
-        // Determinar estado detallado
+        // --------------------------------------------------------------------
+        // DETERMINAR Y MOSTRAR ESTADO DEL GRUPO
+        // --------------------------------------------------------------------
+
         string estado;
         string razon = "";
         bool todo_suficiente = true;
@@ -350,14 +465,7 @@ int main(int argc, char **argv)
             razon += "faltan señales";
         }
 
-        if (todo_suficiente)
-        {
-            estado = "TODO BIEN";
-        }
-        else
-        {
-            estado = "SUPERVIVENCIA CRÍTICA (" + razon + ")";
-        }
+        estado = todo_suficiente ? "TODO BIEN" : "SUPERVIVENCIA CRÍTICA (" + razon + ")";
 
         cout << "Estado: " << estado << "\n";
         cout << "Moral del grupo: " << moral << "/100";
@@ -365,10 +473,15 @@ int main(int argc, char **argv)
             cout << " (-" << perdida_moral << " por recursos faltantes)";
         cout << "\n";
 
+        // --------------------------------------------------------------------
+        // VERIFICAR CONDICIONES DE RESCATE
+        // --------------------------------------------------------------------
+
         if (seniales >= MINIMO_REQUERIDO[SENIALES])
         {
             dias_consecutivos_seniales++;
-            cout << "Días consecutivos con señales suficientes: " << dias_consecutivos_seniales << "\n";
+            cout << "Días consecutivos con señales suficientes: "
+                 << dias_consecutivos_seniales << "\n";
         }
         else
         {
@@ -386,13 +499,22 @@ int main(int argc, char **argv)
         }
     }
 
+    // ========================================================================
+    // LIMPIEZA Y FINALIZACIÓN
+    // ========================================================================
+
     terminar_equipos();
 
     cout << "\nTodos los procesos terminaron correctamente.\n";
 
+    // ========================================================================
+    // RESUMEN FINAL
+    // ========================================================================
+
     cout << "\n--- RESUMEN FINAL ---\n";
     cout << "Moral final: " << moral << "/100\n";
     cout << "Resultado: ";
+
     if (moral <= 0)
         cout << "FRACASO (moral agotada)\n";
     else if (rescate)
@@ -400,6 +522,7 @@ int main(int argc, char **argv)
     else
         cout << "LÍMITE DE DÍAS ALCANZADO\n";
 
+    // Limpiar recursos
     for (int i = 0; i < cant_equipos; ++i)
     {
         sem_destroy(&compartido->sem_inicio[i]);

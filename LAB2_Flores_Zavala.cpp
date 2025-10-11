@@ -38,7 +38,70 @@ static Compartido *compartido = nullptr;
 static pid_t pids_hijos[cant_equipos];
 
 const int MINIMO_REQUERIDO[cant_equipos] = {8, 12, 4, 2};
-const int PENALIZACION_POR_FALTA[cant_equipos] = {0, 0, 0, 0};
+const int PENALIZACION_POR_FALTA[cant_equipos] = {5, 3, 2, 5}; // Por unidad faltante: Agua, Alimentos, Refugio, Señales
+
+// Frases para storytelling de cada equipo
+const char *frases_agua_fase1[] = {
+    "Explorando fuentes de agua...",
+    "Buscando arroyos cercanos...",
+    "Inspeccionando pozas naturales..."};
+
+const char *frases_agua_fase2[] = {
+    "Recolectando agua del arroyo encontrado...",
+    "Llenando recipientes con agua de manantial...",
+    "Extrayendo agua de una fuente limpia..."};
+
+const char *frases_agua_fase3[] = {
+    "Purificando agua recolectada...",
+    "Filtrando agua para consumo...",
+    "Hirviendo agua para hacerla potable..."};
+
+const char *frases_alimentos_fase1[] = {
+    "Explorando territorio para cazar...",
+    "Rastreando señales de vida silvestre...",
+    "Preparando trampas y anzuelos..."};
+
+const char *frases_alimentos_fase2[] = {
+    "Intentando pescar en la laguna...",
+    "Siguiendo rastros de animales pequeños...",
+    "Recolectando frutas y raíces comestibles..."};
+
+const char *frases_alimentos_fase3[] = {
+    "¡Capturado pez pequeño! Preparando...",
+    "Procesando alimentos recolectados...",
+    "Limpiando y cocinando la pesca del día..."};
+
+const char *frases_refugio_fase1[] = {
+    "Buscando materiales de construcción...",
+    "Explorando el bosque en busca de recursos...",
+    "Identificando árboles adecuados para madera..."};
+
+const char *frases_refugio_fase2[] = {
+    "Cortando ramas útiles...",
+    "Reuniendo piedras y troncos resistentes...",
+    "Preparando materiales para el refugio..."};
+
+const char *frases_refugio_fase3[] = {
+    "Construyendo refugio básico...",
+    "Reforzando estructura del campamento...",
+    "Mejorando aislamiento del refugio..."};
+
+const char *frases_seniales_fase1[] = {
+    "Recolectando combustible seco...",
+    "Buscando leña para las fogatas...",
+    "Reuniendo material inflamable..."};
+
+const char *frases_seniales_fase2[] = {
+    "Manteniendo fogata de señales...",
+    "Avivando las llamas de señalización...",
+    "Alimentando el fuego de rescate..."};
+
+const char *frases_seniales_fase3[] = {
+    "Creando señales de humo...",
+    "Generando columnas de humo visibles...",
+    "Preparando señales luminosas para la noche..."};
+
+const int NUM_FRASES = 3;
 
 // --- Función que ejecuta cada equipo ---
 void ciclo_equipo(int indice)
@@ -163,23 +226,51 @@ int main(int argc, char **argv)
     int dias_consecutivos_seniales = 0;
     bool rescate = false;
 
-    const char *nombres_equipos[cant_equipos] = {
-        "AGUA", "ALIMENTOS", "REFUGIO", "SEÑALES"};
-
     for (int dia = 1; dia <= dias_maximos && moral > 0 && !rescate; ++dia)
     {
         compartido->dia_actual = dia;
 
+        // Generar índices aleatorios para las frases (usando el día como semilla)
+        srand(time(nullptr) + dia);
+        int idx_agua_1 = rand() % NUM_FRASES;
+        int idx_agua_2 = rand() % NUM_FRASES;
+        int idx_agua_3 = rand() % NUM_FRASES;
+        int idx_alimentos_1 = rand() % NUM_FRASES;
+        int idx_alimentos_2 = rand() % NUM_FRASES;
+        int idx_alimentos_3 = rand() % NUM_FRASES;
+        int idx_refugio_1 = rand() % NUM_FRASES;
+        int idx_refugio_2 = rand() % NUM_FRASES;
+        int idx_refugio_3 = rand() % NUM_FRASES;
+        int idx_seniales_1 = rand() % NUM_FRASES;
+        int idx_seniales_2 = rand() % NUM_FRASES;
+        int idx_seniales_3 = rand() % NUM_FRASES;
+
         cout << "\n=== DÍA " << dia << " DE SUPERVIVENCIA ===\n";
         cout << "Iniciando equipos de recolección...\n";
 
-        for (int i = 0; i < cant_equipos; ++i)
-            cout << "[EQUIPO " << nombres_equipos[i]
-                 << " - PID: " << compartido->pid_equipo[i] << "] Preparándose...\n";
+        // Fase 1: Acciones iniciales de cada equipo
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase1[idx_agua_1] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase1[idx_alimentos_1] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase1[idx_refugio_1] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase1[idx_seniales_1] << "\n";
 
         // Señalar a todos los equipos que comiencen el trabajo del día
         for (int i = 0; i < cant_equipos; ++i)
             sem_post(&compartido->sem_inicio[i]);
+
+        // Fase 2: Progreso de trabajo (acciones intermedias)
+        cout << "\n";
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase2[idx_agua_2] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase2[idx_refugio_2] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase2[idx_alimentos_2] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase2[idx_seniales_2] << "\n";
+
+        // Fase 3: Finalización de tareas
+        cout << "\n";
+        cout << "[EQUIPO AGUA - PID: " << compartido->pid_equipo[AGUA] << "] " << frases_agua_fase3[idx_agua_3] << "\n";
+        cout << "[EQUIPO ALIMENTOS - PID: " << compartido->pid_equipo[ALIMENTOS] << "] " << frases_alimentos_fase3[idx_alimentos_3] << "\n";
+        cout << "[EQUIPO REFUGIO - PID: " << compartido->pid_equipo[REFUGIO] << "] " << frases_refugio_fase3[idx_refugio_3] << "\n";
+        cout << "[EQUIPO SEÑALES - PID: " << compartido->pid_equipo[SENIALES] << "] " << frases_seniales_fase3[idx_seniales_3] << "\n";
 
         // Esperar a que todos los equipos reporten
         for (int i = 0; i < cant_equipos; ++i)
@@ -195,11 +286,11 @@ int main(int argc, char **argv)
         for (int i = 0; i < cant_equipos; ++i)
             porcentajes[i] = compartido->porcentaje_exito[i];
 
-        cout << "\nREPORTES DEL DÍA:\n";
-        cout << "- Equipo AGUA: " << agua << " unidades (" << porcentajes[AGUA] << "%)\n";
-        cout << "- Equipo ALIMENTOS: " << comida << " unidades (" << porcentajes[ALIMENTOS] << "%)\n";
-        cout << "- Equipo REFUGIO: " << refugio << " unidades (" << porcentajes[REFUGIO] << "%)\n";
-        cout << "- Equipo SEÑALES: " << seniales << " unidades (" << porcentajes[SENIALES] << "%)\n";
+        cout << "\nREPORTES FINALES:\n";
+        cout << "- Equipo Agua completó ciclo: " << agua << " unidades obtenidas\n";
+        cout << "- Equipo Alimentos completó ciclo: " << comida << " unidades obtenidas\n";
+        cout << "- Equipo Refugio completó ciclo: " << refugio << " unidades obtenidas\n";
+        cout << "- Equipo Señales completó ciclo: " << seniales << " unidades obtenidas\n";
 
         cout << "\nRESULTADOS DEL DÍA:\n";
         auto mostrar = [](string nombre, int obtenido, int necesario)
@@ -227,15 +318,49 @@ int main(int argc, char **argv)
         if (moral < 0)
             moral = 0;
 
-        string estado = (agua >= MINIMO_REQUERIDO[AGUA] &&
-                         comida >= MINIMO_REQUERIDO[ALIMENTOS] &&
-                         refugio >= MINIMO_REQUERIDO[REFUGIO] &&
-                         seniales >= MINIMO_REQUERIDO[SENIALES])
-                            ? "TODO BIEN"
-                            : "SUPERVIVENCIA CRÍTICA";
+        // Determinar estado detallado
+        string estado;
+        string razon = "";
+        bool todo_suficiente = true;
 
-        cout << "Estado del grupo: " << estado << "\n";
-        cout << "Moral actual: " << moral << "/100";
+        if (agua < MINIMO_REQUERIDO[AGUA])
+        {
+            todo_suficiente = false;
+            razon = "falta agua";
+        }
+        if (comida < MINIMO_REQUERIDO[ALIMENTOS])
+        {
+            todo_suficiente = false;
+            if (!razon.empty())
+                razon += " y ";
+            razon += "falta alimento";
+        }
+        if (refugio < MINIMO_REQUERIDO[REFUGIO])
+        {
+            todo_suficiente = false;
+            if (!razon.empty())
+                razon += " y ";
+            razon += "falta refugio";
+        }
+        if (seniales < MINIMO_REQUERIDO[SENIALES])
+        {
+            todo_suficiente = false;
+            if (!razon.empty())
+                razon += " y ";
+            razon += "faltan señales";
+        }
+
+        if (todo_suficiente)
+        {
+            estado = "TODO BIEN";
+        }
+        else
+        {
+            estado = "SUPERVIVENCIA CRÍTICA (" + razon + ")";
+        }
+
+        cout << "Estado: " << estado << "\n";
+        cout << "Moral del grupo: " << moral << "/100";
         if (perdida_moral > 0)
             cout << " (-" << perdida_moral << " por recursos faltantes)";
         cout << "\n";
